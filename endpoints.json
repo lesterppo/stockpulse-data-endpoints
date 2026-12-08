@@ -424,6 +424,14 @@
       "method": "GET",
       "url": "{section pages}",
       "notes": "BLOCKED to plain HTML fetching (live-verified 2026-12-08): Reuters 401, FT 403, WSJ 401, MarketWatch 401, Yahoo Finance quote page connection reset. Use their RSS/API endpoints in this catalog instead (MarketWatch RSS works: https://feeds.content.dowjones.io/public/rss/mw_topstories)."
+    },
+    {
+      "id": "financial-news-site-registry",
+      "provider": "32 financial news sites",
+      "kind": "html-article-rss-registry",
+      "method": "GET",
+      "url": "stock_data.py sites | headlines <site> | fetch-html <url> --article",
+      "notes": "Live-tested 2026-12-08. HTML extraction OK: CNBC, BBC, Fortune, Forbes, Morningstar, Nikkei, Kiplinger, Motley Fool. Partial (headings/metadata/paywall/JS): Bloomberg, Guardian, SCMP, BusinessInsider, Barron's, SeekingAlpha, Nasdaq, TradingView, AAStocks, HKEXnews, Eastmoney, Zacks. Blocked to plain HTML (401/402/403/reset): Economist, Reuters, FT, WSJ, MarketWatch, AP, Investopedia, Benzinga, Investing.com, TheStreet, TipRanks, Yahoo Finance. Working RSS (17 sites): CNBC, Bloomberg, Economist, BBC, Guardian, SCMP, Fortune, Kiplinger, SeekingAlpha, MotleyFool, Benzinga, Investing, TheStreet, FT, WSJ, MarketWatch, Yahoo Finance. Full registry with section+RSS URLs and per-site status is SITES in stock_data.py; headlines <site> uses RSS when available, else section extraction. Never circumvent paywalls/bot blocks."
     }
   ],
   "agent_rules": [
