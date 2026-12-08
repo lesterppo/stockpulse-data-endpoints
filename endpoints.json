@@ -392,6 +392,38 @@
       "method": "GET",
       "url": "{any public page}",
       "notes": "stock_data.py fetch-html <url> [--text]: browser-like User-Agent + Accept-Language, optional tag stripping (script/style/noscript removed, entities unescaped, whitespace collapsed). Respect robots/terms and rate limits; cache pages; never fetch login-walled or personal pages with stored credentials."
+    },
+    {
+      "id": "cnbc-html-article",
+      "provider": "CNBC",
+      "kind": "html-article",
+      "method": "GET",
+      "url": "https://www.cnbc.com/{YYYY}/{MM}/{DD}/{slug}.html",
+      "notes": "WORKS with fetch-html --article (live-verified 2026-12-08): title, og:description, JSON-LD NewsArticle, headings and body paragraphs are server-rendered. Homepage/section pages yield headlines embedded in text. RSS: https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114 (US Top News)."
+    },
+    {
+      "id": "bloomberg-html-article",
+      "provider": "Bloomberg",
+      "kind": "html-article",
+      "method": "GET",
+      "url": "https://www.bloomberg.com/news/articles/{YYYY-MM-DD}/{slug}",
+      "notes": "PARTIAL (live-verified 2026-12-08): article pages yield title, description, JSON-LD headline/date and opening paragraphs, then paywall truncation. Section pages (e.g. /markets) are JS shells: title/meta only, no headlines. RSS works: https://feeds.bloomberg.com/markets/news.rss. Do not circumvent the paywall."
+    },
+    {
+      "id": "economist-rss",
+      "provider": "The Economist",
+      "kind": "news-rss",
+      "method": "GET",
+      "url": "https://www.economist.com/finance-and-economics/rss.xml",
+      "notes": "HTML BLOCKED (live-verified 2026-12-08): section and article pages return HTTP 403 to plain HTML fetching. RSS feed works and gives headlines/links/dates. Use RSS; do not circumvent."
+    },
+    {
+      "id": "news-site-html-status",
+      "provider": "Reuters/FT/WSJ/MarketWatch/Yahoo Finance",
+      "kind": "html-article",
+      "method": "GET",
+      "url": "{section pages}",
+      "notes": "BLOCKED to plain HTML fetching (live-verified 2026-12-08): Reuters 401, FT 403, WSJ 401, MarketWatch 401, Yahoo Finance quote page connection reset. Use their RSS/API endpoints in this catalog instead (MarketWatch RSS works: https://feeds.content.dowjones.io/public/rss/mw_topstories)."
     }
   ],
   "agent_rules": [
