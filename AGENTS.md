@@ -10,3 +10,4 @@ You are an AI agent consuming `endpoints.json` / `stock_data.py`.
 - Never commit cookies, crumbs, tokens, or account data. The Yahoo crumb is runtime-only.
 - Back off on 429/403. Do not parallel-hammer a single provider; batch where supported (Tencent).
 - Report source + timestamp with every price. Market data is not financial advice.
+- HTML supplements: `./stock_data.py scrape <SYM>` (Finviz snapshot, StockAnalysis forecast, OpenInsider Form 4) and `./stock_data.py fetch-html <url> --text`. Scraping is last resort: cache, low rate, expect layout changes, fail soft.
