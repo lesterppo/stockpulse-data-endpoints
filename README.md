@@ -2,7 +2,7 @@
 
 Primary (API-first) market data endpoints used by the StockPulse app, packaged for AI agents and developers. **No API keys, no accounts, no personal data.**
 
-- [`endpoints.json`](endpoints.json) — machine-readable catalog of 44 endpoints (36 API + 8 HTML/RSS news): realtime quotes, OHLCV, analyst ratings/targets, short interest, insider trades, options, screeners, SEC EDGAR/XBRL, news, calendars, crypto, macro.
+- [`endpoints.json`](endpoints.json) — machine-readable catalog of 45 entries (36 API + 9 HTML/RSS news, incl. 32-site registry): realtime quotes, OHLCV, analyst ratings/targets, short interest, insider trades, options, screeners, SEC EDGAR/XBRL, news, calendars, crypto, macro.
 - [`stock_data.py`](stock_data.py) — stdlib-only Python CLI implementing the core endpoints.
 - [`AGENTS.md`](AGENTS.md) — operating rules for AI agents using these endpoints.
 
@@ -14,6 +14,8 @@ Primary (API-first) market data endpoints used by the StockPulse app, packaged f
 ./stock_data.py analyst NVDA
 ./stock_data.py news NVDA,SPY,QQQ
 ./stock_data.py calendar earnings 2026-12-08
+./stock_data.py sites
+./stock_data.py headlines economist
 ./stock_data.py scrape NVDA        # Finviz + StockAnalysis + OpenInsider HTML
 ./stock_data.py fetch-html <url> --text
 ./stock_data.py fetch-html <article-url> --article   # detailed: title/author/dates/section/keywords/headings/full body_text/word_count/images; RSS URLs -> detailed items
@@ -54,3 +56,12 @@ MIT
 Rule: try `--article`; on 401/403/paywall, fall back to the site's RSS feed in `endpoints.json`. Never circumvent paywalls or bot blocks.
 
 Detailed article fields: `title, description, author, published, modified, section, keywords, headings, paragraphs, body_text, body_source (json-ld articleBody | html paragraphs), word_count, reading_minutes, images`. Boilerplate (nav/sign-in/subscribe/cookie) is filtered. Example live results 2026-12-08: CNBC article = 1,672 words / 46 paragraphs / author + section extracted; Bloomberg article = 159 words before paywall truncation; Economist RSS = 300 detailed items (title/description/link/date).
+
+## Financial news site registry (32 sites, live-tested 2026-12-08)
+
+`./stock_data.py sites` lists every site with section URL, RSS URL, and HTML status. `./stock_data.py headlines <site>` returns detailed RSS items when a feed works, else section-page extraction.
+
+- **HTML extraction OK:** CNBC, BBC, Fortune, Forbes, Morningstar, Nikkei, Kiplinger, Motley Fool
+- **Partial** (headings/metadata/paywall/JS shell): Bloomberg, Guardian, SCMP, Business Insider, Barron's, Seeking Alpha, Nasdaq, TradingView, AAStocks, HKEXnews, Eastmoney, Zacks
+- **Blocked to plain HTML** (401/402/403/reset): Economist, Reuters, FT, WSJ, MarketWatch, AP, Investopedia, Benzinga, Investing.com, TheStreet, TipRanks, Yahoo Finance
+- **Working RSS (17):** CNBC, Bloomberg, Economist, BBC, Guardian, SCMP, Fortune, Kiplinger, Seeking Alpha, Motley Fool, Benzinga, Investing.com, TheStreet, FT, WSJ, MarketWatch, Yahoo Finance
