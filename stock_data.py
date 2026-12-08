@@ -177,10 +177,27 @@ def scrape_openinsider(sym, limit=5):
     return {"symbol": sym, "source": "openinsider-html", "trades": rows}
 
 
+BOILERPLATE = ("livestream menu", "sign in create free account", "skip to content",
+               "subscribe", "cookie", "all rights reserved", "terms of use",
+               "privacy policy", "advertisement", "connecting decision makers", "search live tv markets")
+
+def _walk_ld(obj, found):
+    if isinstance(obj, dict):
+        if obj.get("articleBody") or obj.get("@type") in ("NewsArticle", "Article", "BlogPosting"):
+            found.append(obj)
+        for v in obj.values(): _walk_ld(v, found)
+    elif isinstance(obj, list):
+        for v in obj: _walk_ld(v, found)
+
 def extract_article(page, url=""):
-    """Best-effort article/headline extraction from raw HTML (no JS execution).
-    Works where content is server-rendered or embedded; paywalled/JS-only
-    pages yield title/meta/headlines at most. Respect site terms."""
+    """Detailed article extraction from raw HTML (no JS execution): title,
+    description, author, dates, section, keywords, headings, full body text,
+    word count, images. Works where content is server-rendered or embedded
+    (JSON-LD articleBody); paywalled/JS-only pages yield metadata + opening
+    paragraphs at most. RSS/XML input is parsed into detailed items.
+    Respect site terms; do not circumvent paywalls."""
+    if page.lstrip().startswith("<?xml") or "<rss" in page[:2000] or "<feed" in page[:2000]:
+        return extract_rss(page, url)
     def meta(prop):
         m = re.search(r'<meta[^>]+(?:property|name)=["\']' + re.escape(prop) +
                       r'["\'][^>]+content=["\']([^"\']+)', page, re.I)
@@ -194,32 +211,76 @@ def extract_article(page, url=""):
         title = strip_text(m.group(1)) if m else None
     out = {"url": url, "title": title,
            "description": meta("og:description") or meta("description"),
-           "published": meta("article:published_time")}
-    # JSON-LD blocks
-    ld = []
+           "published": meta("article:published_time"),
+           "modified": meta("article:modified_time"),
+           "section": meta("article:section"),
+           "image": meta("og:image")}
+    # JSON-LD (recursive: handles @graph)
+    articles, ld = [], []
     for block in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', page, re.I | re.S):
-        try:
-            obj = json.loads(block)
-            items = obj if isinstance(obj, list) else [obj]
-            for it in items:
-                if isinstance(it, dict) and (it.get("headline") or it.get("@type")):
-                    ld.append({k: it.get(k) for k in ("@type", "headline", "description", "datePublished") if it.get(k)})
-        except Exception:
-            pass
+        try: _walk_ld(json.loads(block), articles)
+        except Exception: pass
+    for it in articles:
+        ld.append({k: it.get(k) for k in ("@type", "headline", "description", "datePublished", "dateModified") if it.get(k)})
+        if it.get("author") and not out.get("author"):
+            a = it["author"]; a = a[0] if isinstance(a, list) and a else a
+            out["author"] = a.get("name") if isinstance(a, dict) else a
+        if it.get("articleSection") and not out.get("section"): out["section"] = it["articleSection"]
+        if it.get("keywords") and not out.get("keywords"): out["keywords"] = it["keywords"]
+        if it.get("datePublished") and not out.get("published"): out["published"] = it["datePublished"]
+        if it.get("dateModified") and not out.get("modified"): out["modified"] = it["dateModified"]
+        if it.get("articleBody") and not out.get("body_text"):
+            out["body_text"] = strip_text(it["articleBody"]) if "<" in it["articleBody"] else it["articleBody"].strip()
+            out["body_source"] = "json-ld articleBody"
     if ld: out["json_ld"] = ld[:5]
+    if not out.get("author"):
+        out["author"] = meta("author") or meta("article:author")
     heads = []
-    for tag in ("h1", "h2"):
+    for tag in ("h1", "h2", "h3"):
         for h in re.findall(r"<%s[^>]*>(.*?)</%s>" % (tag, tag), page, re.I | re.S):
             t = strip_text(h)
             if 15 <= len(t) <= 220 and t not in heads: heads.append(t)
-    out["headings"] = heads[:20]
+    out["headings"] = heads[:30]
     paras = []
     for para in re.findall(r"<p[^>]*>(.*?)</p>", page, re.I | re.S):
         t = strip_text(para)
-        if len(t) >= 80 and t not in paras: paras.append(t)
-    out["paragraphs"] = paras[:20]
-    out["paragraph_chars"] = sum(len(x) for x in paras)
+        low = t.lower()
+        if len(t) >= 60 and t not in paras and not any(b in low for b in BOILERPLATE):
+            paras.append(t)
+    out["paragraphs"] = paras[:200]
+    if not out.get("body_text") and paras:
+        out["body_text"] = "\n\n".join(paras)
+        out["body_source"] = "html paragraphs"
+    body = out.get("body_text") or ""
+    out["word_count"] = len(body.split())
+    out["reading_minutes"] = round(out["word_count"] / 200, 1) if body else 0
+    out["paragraph_count"] = len(paras)
+    imgs = []
+    for tag in re.findall(r"<img[^>]+>", page, re.I):
+        src = re.search(r'(?:src|data-src)=["\']([^"\']+)', tag, re.I)
+        alt = re.search(r'alt=["\']([^"\']*)', tag, re.I)
+        if src and src.group(1).startswith("http") and "logo" not in src.group(1).lower():
+            item = {"src": src.group(1), "alt": html_mod.unescape(alt.group(1)) if alt else ""}
+            if item not in imgs: imgs.append(item)
+    out["images"] = imgs[:10]
     return out
+
+def extract_rss(page, url=""):
+    """Detailed RSS/Atom items: title, description, link, date, guid."""
+    items = []
+    for block in re.findall(r"<item>(.*?)</item>", page, re.S) or re.findall(r"<entry>(.*?)</entry>", page, re.S):
+        def field(tag):
+            m = re.search(r"<%s[^>]*>(.*?)</%s>" % (tag, tag), block, re.S)
+            if m:
+                inner = re.sub(r"<!\[CDATA\[|\]\]>", "", m.group(1))
+                return strip_text(inner)
+            return strip_text(m.group(1)) if m else None
+        items.append({"title": field("title"), "description": field("description") or field("summary"),
+                      "link": field("link"), "published": field("pubDate") or field("published") or field("updated"),
+                      "guid": field("guid") or field("id")})
+    chan = re.search(r"<channel>.*?<title>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</title>", page, re.S)
+    return {"url": url, "feed_title": strip_text(chan.group(1)) if chan else None,
+            "item_count": len(items), "items": items[:50]}
 
 def cmd_scrape(sym):
     out = []
