@@ -2,7 +2,7 @@
 
 Primary (API-first) market data endpoints used by the StockPulse app, packaged for AI agents and developers. **No API keys, no accounts, no personal data.**
 
-- [`endpoints.json`](endpoints.json) — machine-readable catalog of 40 endpoints (36 API + 4 HTML-fetching): realtime quotes, OHLCV, analyst ratings/targets, short interest, insider trades, options, screeners, SEC EDGAR/XBRL, news, calendars, crypto, macro.
+- [`endpoints.json`](endpoints.json) — machine-readable catalog of 44 endpoints (36 API + 8 HTML/RSS news): realtime quotes, OHLCV, analyst ratings/targets, short interest, insider trades, options, screeners, SEC EDGAR/XBRL, news, calendars, crypto, macro.
 - [`stock_data.py`](stock_data.py) — stdlib-only Python CLI implementing the core endpoints.
 - [`AGENTS.md`](AGENTS.md) — operating rules for AI agents using these endpoints.
 
@@ -16,6 +16,7 @@ Primary (API-first) market data endpoints used by the StockPulse app, packaged f
 ./stock_data.py calendar earnings 2026-12-08
 ./stock_data.py scrape NVDA        # Finviz + StockAnalysis + OpenInsider HTML
 ./stock_data.py fetch-html <url> --text
+./stock_data.py fetch-html <article-url> --article   # title/meta/JSON-LD/headings/paragraphs JSON
 ./stock_data.py endpoints
 ```
 
@@ -39,3 +40,15 @@ Most endpoints are unofficial and can change or rate-limit without notice. Respe
 ## License
 
 MIT
+
+## News-site HTML test matrix (live-verified 2026-12-08)
+
+| Site | HTML article | Section page | RSS |
+|---|---|---|---|
+| CNBC | ✅ full body + JSON-LD | headlines in text | ✅ |
+| Bloomberg | ⚠️ title/description/opening, then paywall | JS shell, meta only | ✅ markets feed |
+| The Economist | ❌ 403 | ❌ 403 | ✅ finance-and-economics |
+| Reuters / FT / WSJ / MarketWatch | ❌ 401/403 | ❌ 401/403 | MarketWatch ✅ |
+| Yahoo Finance quote page | ❌ connection reset | — | use chart API instead |
+
+Rule: try `--article`; on 401/403/paywall, fall back to the site's RSS feed in `endpoints.json`. Never circumvent paywalls or bot blocks.
