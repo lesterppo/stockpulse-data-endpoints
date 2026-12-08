@@ -2,7 +2,7 @@
 
 Primary (API-first) market data endpoints used by the StockPulse app, packaged for AI agents and developers. **No API keys, no accounts, no personal data.**
 
-- [`endpoints.json`](endpoints.json) — machine-readable catalog of 36 endpoints: realtime quotes, OHLCV, analyst ratings/targets, short interest, insider trades, options, screeners, SEC EDGAR/XBRL, news, calendars, crypto, macro.
+- [`endpoints.json`](endpoints.json) — machine-readable catalog of 40 endpoints (36 API + 4 HTML-fetching): realtime quotes, OHLCV, analyst ratings/targets, short interest, insider trades, options, screeners, SEC EDGAR/XBRL, news, calendars, crypto, macro.
 - [`stock_data.py`](stock_data.py) — stdlib-only Python CLI implementing the core endpoints.
 - [`AGENTS.md`](AGENTS.md) — operating rules for AI agents using these endpoints.
 
@@ -14,12 +14,14 @@ Primary (API-first) market data endpoints used by the StockPulse app, packaged f
 ./stock_data.py analyst NVDA
 ./stock_data.py news NVDA,SPY,QQQ
 ./stock_data.py calendar earnings 2026-12-08
+./stock_data.py scrape NVDA        # Finviz + StockAnalysis + OpenInsider HTML
+./stock_data.py fetch-html <url> --text
 ./stock_data.py endpoints
 ```
 
 ## Design rules (learned in production)
 
-1. **API first.** Official or site-internal JSON endpoints before any HTML scraping. Scraping sources are intentionally excluded from this repo.
+1. **API first.** Official or site-internal JSON endpoints before any HTML scraping. HTML scraping supplements (Finviz, StockAnalysis, OpenInsider) are included as working code, used only where no API exists, displayed below API lines, fail-soft, one page per symbol.
 2. **Price = single best source.** Race Tencent / Sina / Nasdaq / Coinbase / Kraken / Yahoo, score by freshness > reliability > latency, display one price with its source and timestamp. Never average.
 3. **News/analyst = parallel, all shown.** They don't conflict; load together, each fails soft.
 4. **Validate before accept.** Price > 0, sane timestamp; early-exit the race after the first valid quote plus a short grace window (~700 ms).
