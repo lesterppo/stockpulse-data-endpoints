@@ -9,6 +9,8 @@ Usage:
   ./stock_data.py calendar earnings 2026-12-08
   ./stock_data.py scrape NVDA        # Finviz + StockAnalysis + OpenInsider HTML
   ./stock_data.py fetch-html <url> --text
+  ./stock_data.py sites              # financial news site registry + status
+  ./stock_data.py headlines bbc      # RSS headlines (or section extraction)
   ./stock_data.py endpoints
 """
 import argparse, html as html_mod, json, re, sys, urllib.parse, urllib.request
@@ -289,6 +291,60 @@ def cmd_scrape(sym):
         except Exception as e: out.append({"symbol": sym, "source": fn.__name__, "error": str(e)})
     print(json.dumps(out, indent=2))
 
+
+# --- Financial news site registry (live-tested 2026-12-08) ---
+# html: ok = article/section extraction works, partial = metadata/headings only,
+#       blocked = 401/402/403/connection reset to plain HTML fetching.
+# rss: working feed URL or None. Prefer RSS for headlines; --article for body.
+SITES = {
+ "cnbc":            {"section": "https://www.cnbc.com/world/?region=world", "rss": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114", "html": "ok"},
+ "bloomberg":       {"section": "https://www.bloomberg.com/markets", "rss": "https://feeds.bloomberg.com/markets/news.rss", "html": "partial-paywall"},
+ "economist":       {"section": "https://www.economist.com/finance-and-economics", "rss": "https://www.economist.com/finance-and-economics/rss.xml", "html": "blocked-403"},
+ "bbc":             {"section": "https://www.bbc.com/news/business", "rss": "https://feeds.bbci.co.uk/news/business/rss.xml", "html": "ok"},
+ "guardian":        {"section": "https://www.theguardian.com/business", "rss": "https://www.theguardian.com/business/rss", "html": "partial-headings"},
+ "scmp":            {"section": "https://www.scmp.com/business", "rss": "https://www.scmp.com/rss/2/feed", "html": "partial-headings"},
+ "fortune":         {"section": "https://fortune.com/finance/", "rss": "https://fortune.com/feed/fortune-feeds/?id=3230629", "html": "ok"},
+ "forbes":          {"section": "https://www.forbes.com/money/", "rss": None, "html": "ok"},
+ "businessinsider": {"section": "https://www.businessinsider.com/markets", "rss": None, "html": "partial"},
+ "morningstar":     {"section": "https://www.morningstar.com/markets", "rss": None, "html": "ok"},
+ "nikkei":          {"section": "https://asia.nikkei.com/Business/Markets", "rss": None, "html": "ok"},
+ "barrons":         {"section": "https://www.barrons.com/market-data", "rss": None, "html": "partial"},
+ "kiplinger":       {"section": "https://www.kiplinger.com/investing", "rss": "https://www.kiplinger.com/feed/all", "html": "ok"},
+ "seekingalpha":    {"section": "https://seekingalpha.com/market-news", "rss": "https://seekingalpha.com/market_currents.xml", "html": "partial-headings"},
+ "motleyfool":      {"section": "https://www.fool.com/investing/", "rss": "https://www.fool.com/feeds/index.aspx", "html": "ok"},
+ "nasdaq":          {"section": "https://www.nasdaq.com/market-activity/stocks/nvda/news-headlines", "rss": None, "html": "partial"},
+ "tradingview":     {"section": "https://www.tradingview.com/news/", "rss": None, "html": "partial"},
+ "benzinga":        {"section": "https://www.benzinga.com/markets", "rss": "https://www.benzinga.com/feed", "html": "blocked-403"},
+ "investing":       {"section": "https://www.investing.com/news/stock-market-news", "rss": "https://www.investing.com/rss/news_25.rss", "html": "blocked-403"},
+ "thestreet":       {"section": "https://www.thestreet.com/markets", "rss": "https://www.thestreet.com/.rss/full/", "html": "blocked-403"},
+ "ft":              {"section": "https://www.ft.com/markets", "rss": "https://www.ft.com/markets?format=rss", "html": "blocked-403"},
+ "wsj":             {"section": "https://www.wsj.com/finance", "rss": "https://feeds.a.dj.com/rss/RSSMarketsMain.xml", "html": "blocked-401"},
+ "marketwatch":     {"section": "https://www.marketwatch.com/investing", "rss": "https://feeds.content.dowjones.io/public/rss/mw_topstories", "html": "blocked-401"},
+ "reuters":         {"section": "https://www.reuters.com/markets/", "rss": None, "html": "blocked-401"},
+ "ap":              {"section": "https://apnews.com/hub/financial-markets", "rss": None, "html": "blocked"},
+ "investopedia":    {"section": "https://www.investopedia.com/markets-4427704", "rss": None, "html": "blocked-402"},
+ "tipranks":        {"section": "https://www.tipranks.com/news", "rss": None, "html": "blocked-403"},
+ "yahoofinance":    {"section": "https://finance.yahoo.com/news/", "rss": "https://feeds.finance.yahoo.com/rss/2.0/headline?s=^GSPC&region=US&lang=en-US", "html": "blocked-reset"},
+ "aastocks":        {"section": "https://www.aastocks.com/en/stocks/news/aafn", "rss": None, "html": "partial-js"},
+ "hkexnews":        {"section": "https://www.hkexnews.hk/index.htm", "rss": None, "html": "partial-js"},
+ "eastmoney":       {"section": "https://finance.eastmoney.com/", "rss": None, "html": "partial-js"},
+ "zacks":           {"section": "https://www.zacks.com/stock/news/", "rss": None, "html": "partial-js"},
+}
+
+def cmd_headlines(site, limit=20):
+    info = SITES.get(site.lower())
+    if not info:
+        print(json.dumps({"error": f"unknown site {site}", "sites": sorted(SITES)})); return
+    url = info["rss"] or info["section"]
+    try:
+        result = extract_article(fetch_html(url), url)
+    except Exception as e:
+        print(json.dumps({"site": site, "url": url, "html_status": info["html"], "error": str(e)})); return
+    if result.get("items"):
+        result["items"] = result["items"][:limit]
+    result["site"] = site; result["html_status"] = info["html"]
+    print(json.dumps(result, indent=2))
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -300,6 +356,8 @@ def main():
     sc = sub.add_parser("scrape"); sc.add_argument("symbol")
     fh = sub.add_parser("fetch-html"); fh.add_argument("url"); fh.add_argument("--text", action="store_true", help="strip tags to plain text")
     fh.add_argument("--article", action="store_true", help="extract title/meta/headings/paragraphs as JSON")
+    hl = sub.add_parser("headlines"); hl.add_argument("site"); hl.add_argument("--limit", type=int, default=20)
+    sub.add_parser("sites")
     sub.add_parser("endpoints")
     args = p.parse_args()
     if args.cmd == "quote": cmd_quote(args.symbols)
@@ -320,6 +378,8 @@ def main():
             sys.exit(1)
         if args.article: print(json.dumps(extract_article(page, args.url), indent=2))
         else: print(strip_text(page) if args.text else page)
+    elif args.cmd == "headlines": cmd_headlines(args.site, args.limit)
+    elif args.cmd == "sites": print(json.dumps(SITES, indent=2))
     elif args.cmd == "endpoints":
         import os
         print(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "endpoints.json")).read())
