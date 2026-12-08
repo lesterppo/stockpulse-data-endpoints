@@ -5,6 +5,7 @@ Primary (API-first) market data endpoints used by the StockPulse app, packaged f
 - [`endpoints.json`](endpoints.json) — machine-readable catalog of 45 entries (36 API + 9 HTML/RSS news, incl. 32-site registry): realtime quotes, OHLCV, analyst ratings/targets, short interest, insider trades, options, screeners, SEC EDGAR/XBRL, news, calendars, crypto, macro.
 - [`stock_data.py`](stock_data.py) — stdlib-only Python CLI implementing the core endpoints.
 - [`AGENTS.md`](AGENTS.md) — operating rules for AI agents using these endpoints.
+- [`java/`](java/) — Android/Java reference implementation (`NewsSites` 32-site registry + `ArticleParser` detailed extraction), as integrated into StockPulse v16.4. Package renamed to `example.stockpulse`; `NewsSites` expects a `MarketDataApi.NewsItem`/`parseRss` equivalent in your app.
 
 ## Quick start
 
@@ -65,3 +66,7 @@ Detailed article fields: `title, description, author, published, modified, secti
 - **Partial** (headings/metadata/paywall/JS shell): Bloomberg, Guardian, SCMP, Business Insider, Barron's, Seeking Alpha, Nasdaq, TradingView, AAStocks, HKEXnews, Eastmoney, Zacks
 - **Blocked to plain HTML** (401/402/403/reset): Economist, Reuters, FT, WSJ, MarketWatch, AP, Investopedia, Benzinga, Investing.com, TheStreet, TipRanks, Yahoo Finance
 - **Working RSS (17):** CNBC, Bloomberg, Economist, BBC, Guardian, SCMP, Fortune, Kiplinger, Seeking Alpha, Motley Fool, Benzinga, Investing.com, TheStreet, FT, WSJ, MarketWatch, Yahoo Finance
+
+## App integration (StockPulse v16.4, 2026-12-09)
+
+The StockPulse Android app now uses this catalog directly: market news loads all 17 working RSS feeds in parallel (capped per feed, deduped, time-sorted), and tapping a headline runs the detailed `ArticleParser` (author/section/word-count meta line + full body, AI summarize on top). Java live test matched the Python parser exactly on a CNBC article (1,672 words, 46 paragraphs).
