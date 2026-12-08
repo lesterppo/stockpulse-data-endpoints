@@ -7,9 +7,11 @@ Usage:
   ./stock_data.py analyst NVDA
   ./stock_data.py news NVDA,SPY
   ./stock_data.py calendar earnings 2026-12-08
+  ./stock_data.py scrape NVDA        # Finviz + StockAnalysis + OpenInsider HTML
+  ./stock_data.py fetch-html <url> --text
   ./stock_data.py endpoints
 """
-import argparse, json, sys, urllib.parse, urllib.request
+import argparse, html as html_mod, json, re, sys, urllib.parse, urllib.request
 
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36",
       "Accept": "application/json, text/plain, */*"}
@@ -109,6 +111,78 @@ def cmd_analyst(sym):
         except Exception as e: out[name] = {"error": str(e)}
     print(json.dumps(out, indent=2)[:12000])
 
+
+# --- HTML fetching (scraping supplements; API-first rule: only where no API exists) ---
+def fetch_html(url):
+    return get(url, {"User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36",
+                     "Accept-Language": "en-US,en;q=0.9", "Accept": "text/html,*/*"})
+
+def strip_text(html):
+    body = re.sub(r"<(script|style|noscript)[^>]*>.*?</\1>", " ", html, flags=re.I | re.S)
+    text = re.sub(r"<[^>]+>", " ", body)
+    return re.sub(r"\s+", " ", html_mod.unescape(text)).strip()
+
+def is_us_ticker(sym):
+    return bool(re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,9}", sym.upper()))
+
+def scrape_finviz(sym):
+    """Finviz quote snapshot table (US): Recom, target, ownership, short float, RSI, performance."""
+    if not is_us_ticker(sym): return {"symbol": sym, "source": "finviz", "error": "US tickers only"}
+    page = fetch_html("https://finviz.com/quote.ashx?t=" + sym.upper())
+    cells = [c.strip() for c in re.findall(r"snapshot-td2[^>]*>(?:<[^>]+>)*([^<]{1,60})", page)]
+    snap = {cells[i]: cells[i + 1] for i in range(0, len(cells) - 1, 2) if cells[i]}
+    keys = ["Recom", "Target Price", "Insider Own", "Inst Own", "Short Float", "RSI (14)",
+            "Perf Week", "Perf Month", "Perf Quarter", "Beta", "ATR", "Volatility"]
+    return {"symbol": sym, "source": "finviz-html",
+            "snapshot": {k: snap[k] for k in keys if snap.get(k) not in (None, "", "-")},
+            "all_fields": snap}
+
+def scrape_stockanalysis(sym):
+    """StockAnalysis forecast page (US/HK): analyst rating distribution + average target."""
+    s = sym.upper()
+    if s.endswith(".HK"):
+        try: url = "https://stockanalysis.com/quote/hkg/%04d/forecast/" % int(s[:-3])
+        except ValueError: return {"symbol": sym, "source": "stockanalysis", "error": "bad HK symbol"}
+    elif is_us_ticker(s):
+        url = f"https://stockanalysis.com/stocks/{s.lower()}/forecast/"
+    else:
+        return {"symbol": sym, "source": "stockanalysis", "error": "US/HK only"}
+    text = strip_text(fetch_html(url))
+    out = {"symbol": sym, "source": "stockanalysis-html", "url": url}
+    m = re.search(r"Strong Buy\s+(\d+)\s+Buy\s+(\d+)\s+Hold\s+(\d+)\s+Sell\s+(\d+)\s+Strong Sell\s+(\d+)", text)
+    if m:
+        out["analysts"] = dict(zip(["strong_buy", "buy", "hold", "sell", "strong_sell"], map(int, m.groups())))
+    t = re.search(r"(?i)average price target[^$]{0,40}\$([0-9,]+\.?[0-9]*)", text)
+    if t: out["avg_target"] = t.group(1)
+    m2 = re.search(r'average analyst rating[^"]*"([^"]+)"', text)
+    if m2: out["avg_rating"] = m2.group(1)
+    m3 = re.search(r"According to (\d+)", text)
+    if m3: out["analyst_count"] = int(m3.group(1))
+    m4 = re.search(r"lowest is \$([0-9,]+\.?[0-9]*).*?highest is \$([0-9,]+\.?[0-9]*)", text)
+    if m4: out["low_target"], out["high_target"] = m4.group(1), m4.group(2)
+    if "analysts" not in out and "avg_target" not in out and "avg_rating" not in out:
+        out["error"] = "no analyst distribution found (page layout may have changed)"
+    return out
+
+def scrape_openinsider(sym, limit=5):
+    """OpenInsider search page (US): latest Form 4 insider trades."""
+    if not is_us_ticker(sym): return {"symbol": sym, "source": "openinsider", "error": "US tickers only"}
+    page = fetch_html("http://openinsider.com/search?q=" + sym.upper())
+    rows = []
+    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", page, flags=re.S):
+        text = strip_text(row)
+        if re.search(r"\d{4}-\d{2}-\d{2}", text):
+            rows.append(text[:180])
+        if len(rows) >= limit: break
+    return {"symbol": sym, "source": "openinsider-html", "trades": rows}
+
+def cmd_scrape(sym):
+    out = []
+    for fn in (scrape_finviz, scrape_stockanalysis, scrape_openinsider):
+        try: out.append(fn(sym))
+        except Exception as e: out.append({"symbol": sym, "source": fn.__name__, "error": str(e)})
+    print(json.dumps(out, indent=2))
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -117,6 +191,8 @@ def main():
     a = sub.add_parser("analyst"); a.add_argument("symbol")
     n = sub.add_parser("news"); n.add_argument("symbols", help="comma-separated")
     cal = sub.add_parser("calendar"); cal.add_argument("kind", choices=["earnings", "dividends"]); cal.add_argument("date")
+    sc = sub.add_parser("scrape"); sc.add_argument("symbol")
+    fh = sub.add_parser("fetch-html"); fh.add_argument("url"); fh.add_argument("--text", action="store_true", help="strip tags to plain text")
     sub.add_parser("endpoints")
     args = p.parse_args()
     if args.cmd == "quote": cmd_quote(args.symbols)
@@ -127,6 +203,10 @@ def main():
     elif args.cmd == "calendar":
         print(json.dumps(get_json(f"https://api.nasdaq.com/api/calendar/{args.kind}?date={args.date}",
                                   {"Referer": "https://www.nasdaq.com/"}), indent=2)[:12000])
+    elif args.cmd == "scrape": cmd_scrape(args.symbol)
+    elif args.cmd == "fetch-html":
+        page = fetch_html(args.url)
+        print(strip_text(page) if args.text else page)
     elif args.cmd == "endpoints":
         import os
         print(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "endpoints.json")).read())
