@@ -12,3 +12,4 @@ You are an AI agent consuming `endpoints.json` / `stock_data.py`.
 - Report source + timestamp with every price. Market data is not financial advice.
 - HTML supplements: `./stock_data.py scrape <SYM>` (Finviz snapshot, StockAnalysis forecast, OpenInsider Form 4) and `./stock_data.py fetch-html <url> --text`. Scraping is last resort: cache, low rate, expect layout changes, fail soft.
 - News sites: CNBC articles extract fully with `fetch-html --article`; Bloomberg gives title/description/opening only; Economist/Reuters/FT/WSJ/MarketWatch block plain HTML (401/403) — use their RSS feeds from endpoints.json. Never circumvent paywalls/bot blocks.
+- Detailed articles: `fetch-html <url> --article` returns full `body_text`, author, dates, section, keywords, headings, word count, images; RSS URLs return detailed items. Check `word_count`/`body_source` to judge completeness (paywall truncation shows as low word count).
