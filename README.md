@@ -16,7 +16,7 @@ Primary (API-first) market data endpoints used by the StockPulse app, packaged f
 ./stock_data.py calendar earnings 2026-12-08
 ./stock_data.py scrape NVDA        # Finviz + StockAnalysis + OpenInsider HTML
 ./stock_data.py fetch-html <url> --text
-./stock_data.py fetch-html <article-url> --article   # title/meta/JSON-LD/headings/paragraphs JSON
+./stock_data.py fetch-html <article-url> --article   # detailed: title/author/dates/section/keywords/headings/full body_text/word_count/images; RSS URLs -> detailed items
 ./stock_data.py endpoints
 ```
 
@@ -52,3 +52,5 @@ MIT
 | Yahoo Finance quote page | ❌ connection reset | — | use chart API instead |
 
 Rule: try `--article`; on 401/403/paywall, fall back to the site's RSS feed in `endpoints.json`. Never circumvent paywalls or bot blocks.
+
+Detailed article fields: `title, description, author, published, modified, section, keywords, headings, paragraphs, body_text, body_source (json-ld articleBody | html paragraphs), word_count, reading_minutes, images`. Boilerplate (nav/sign-in/subscribe/cookie) is filtered. Example live results 2026-12-08: CNBC article = 1,672 words / 46 paragraphs / author + section extracted; Bloomberg article = 159 words before paywall truncation; Economist RSS = 300 detailed items (title/description/link/date).
