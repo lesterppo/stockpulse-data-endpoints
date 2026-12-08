@@ -391,7 +391,7 @@
       "kind": "html-fetch",
       "method": "GET",
       "url": "{any public page}",
-      "notes": "stock_data.py fetch-html <url> [--text]: browser-like User-Agent + Accept-Language, optional tag stripping (script/style/noscript removed, entities unescaped, whitespace collapsed). Respect robots/terms and rate limits; cache pages; never fetch login-walled or personal pages with stored credentials."
+      "notes": "stock_data.py fetch-html <url> [--text|--article]: browser-like User-Agent + Accept-Language; --text strips tags; --article extracts detailed content (title, description, author, published/modified, section, keywords, headings, paragraphs, full body_text from JSON-LD articleBody or HTML paragraphs with boilerplate filtered, word_count, reading_minutes, images) and parses RSS/XML into detailed items. Respect robots/terms and rate limits; cache pages; never circumvent paywalls/bot blocks or fetch login-walled pages with stored credentials."
     },
     {
       "id": "cnbc-html-article",
