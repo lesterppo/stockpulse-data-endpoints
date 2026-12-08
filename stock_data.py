@@ -176,6 +176,51 @@ def scrape_openinsider(sym, limit=5):
         if len(rows) >= limit: break
     return {"symbol": sym, "source": "openinsider-html", "trades": rows}
 
+
+def extract_article(page, url=""):
+    """Best-effort article/headline extraction from raw HTML (no JS execution).
+    Works where content is server-rendered or embedded; paywalled/JS-only
+    pages yield title/meta/headlines at most. Respect site terms."""
+    def meta(prop):
+        m = re.search(r'<meta[^>]+(?:property|name)=["\']' + re.escape(prop) +
+                      r'["\'][^>]+content=["\']([^"\']+)', page, re.I)
+        if not m:
+            m = re.search(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\']' +
+                          re.escape(prop) + r'["\']', page, re.I)
+        return html_mod.unescape(m.group(1)).strip() if m else None
+    title = meta("og:title")
+    if not title:
+        m = re.search(r"<title[^>]*>(.*?)</title>", page, re.I | re.S)
+        title = strip_text(m.group(1)) if m else None
+    out = {"url": url, "title": title,
+           "description": meta("og:description") or meta("description"),
+           "published": meta("article:published_time")}
+    # JSON-LD blocks
+    ld = []
+    for block in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', page, re.I | re.S):
+        try:
+            obj = json.loads(block)
+            items = obj if isinstance(obj, list) else [obj]
+            for it in items:
+                if isinstance(it, dict) and (it.get("headline") or it.get("@type")):
+                    ld.append({k: it.get(k) for k in ("@type", "headline", "description", "datePublished") if it.get(k)})
+        except Exception:
+            pass
+    if ld: out["json_ld"] = ld[:5]
+    heads = []
+    for tag in ("h1", "h2"):
+        for h in re.findall(r"<%s[^>]*>(.*?)</%s>" % (tag, tag), page, re.I | re.S):
+            t = strip_text(h)
+            if 15 <= len(t) <= 220 and t not in heads: heads.append(t)
+    out["headings"] = heads[:20]
+    paras = []
+    for para in re.findall(r"<p[^>]*>(.*?)</p>", page, re.I | re.S):
+        t = strip_text(para)
+        if len(t) >= 80 and t not in paras: paras.append(t)
+    out["paragraphs"] = paras[:20]
+    out["paragraph_chars"] = sum(len(x) for x in paras)
+    return out
+
 def cmd_scrape(sym):
     out = []
     for fn in (scrape_finviz, scrape_stockanalysis, scrape_openinsider):
@@ -193,6 +238,7 @@ def main():
     cal = sub.add_parser("calendar"); cal.add_argument("kind", choices=["earnings", "dividends"]); cal.add_argument("date")
     sc = sub.add_parser("scrape"); sc.add_argument("symbol")
     fh = sub.add_parser("fetch-html"); fh.add_argument("url"); fh.add_argument("--text", action="store_true", help="strip tags to plain text")
+    fh.add_argument("--article", action="store_true", help="extract title/meta/headings/paragraphs as JSON")
     sub.add_parser("endpoints")
     args = p.parse_args()
     if args.cmd == "quote": cmd_quote(args.symbols)
@@ -205,8 +251,14 @@ def main():
                                   {"Referer": "https://www.nasdaq.com/"}), indent=2)[:12000])
     elif args.cmd == "scrape": cmd_scrape(args.symbol)
     elif args.cmd == "fetch-html":
-        page = fetch_html(args.url)
-        print(strip_text(page) if args.text else page)
+        try:
+            page = fetch_html(args.url)
+        except Exception as e:
+            print(json.dumps({"url": args.url, "error": str(e),
+                              "hint": "blocked/paywalled/JS-only: try the site RSS feed (see endpoints.json) instead of circumventing"}))
+            sys.exit(1)
+        if args.article: print(json.dumps(extract_article(page, args.url), indent=2))
+        else: print(strip_text(page) if args.text else page)
     elif args.cmd == "endpoints":
         import os
         print(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "endpoints.json")).read())
